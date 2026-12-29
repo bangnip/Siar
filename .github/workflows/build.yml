@@ -1,0 +1,32 @@
+name: Build Siar
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil source Alpaca beserta submodule
+        run: git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/mattijsf/alpaca.git src
+      - name: Ganti nama jadi Siar
+        working-directory: src/apps/android
+        run: |
+          sed -i 's|>Alpaca</string>|>Siar</string>|' app/src/main/res/values/strings.xml
+          sed -i 's|"Alpaca $it"|"Siar"|' app/build.gradle.kts
+          grep -q '>Siar</string>' app/src/main/res/values/strings.xml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Siapkan Rust dan NDK
+        working-directory: src
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install --locked cargo-ndk
+          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --install "ndk;28.2.13676358"
+      - name: Build APK
+        working-directory: src/apps/android
+        run: ./gradlew :app:assembleDebug -Palpaca.store=none -Pprod=true -Palpaca.id.suffix=.siar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Siar-APK
+          path: src/apps/android/app/build/outputs/apk/debug/*.apk
