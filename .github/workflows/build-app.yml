@@ -1,20 +1,34 @@
-name: Build APK
+name: Build Siar
 on: [push, workflow_dispatch]
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o siar-app.zip
+      - name: Buka source dan pustaka visualizer
+        run: |
+          unzip -oq siar-alpaca.zip -d src
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/mattijsf/alpaca.git /tmp/up
+          for d in third_party apps/android/visualizer/avs/third_party; do
+            mkdir -p "src/$d" && cp -a "/tmp/up/$d/." "src/$d/"
+          done
+          mkdir -p "$HOME/.android"
+          cp src/apps/android/siar.keystore "$HOME/.android/debug.keystore"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-      - run: gradle assembleDebug
+      - name: Siapkan Rust dan NDK
+        working-directory: src
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install --locked cargo-ndk
+          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --install "ndk;28.2.13676358"
+      - name: Build APK
+        working-directory: src/apps/android
+        run: bash gradlew :app:assembleDebug -Palpaca.store=none -Pprod=true -Palpaca.id.suffix=.siar
       - uses: actions/upload-artifact@v4
         with:
           name: Siar-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: src/apps/android/app/build/outputs/apk/debug/*.apk
